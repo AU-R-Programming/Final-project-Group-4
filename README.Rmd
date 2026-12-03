@@ -1,0 +1,38 @@
+---
+output: github_document
+---
+
+<!-- README.md is generated from README.Rmd. Please edit that file -->
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>",
+  fig.path = "man/figures/README-",
+  out.width = "100%"
+)
+```
+
+# spider
+
+`spider` implements the SPIDER model-search algorithm for building a
+structured collection of sparse linear regression models.
+
+## Installation
+
+```r
+# install.packages("remotes")
+remotes::install_github("AU-R-Programming/Final-project-Group-4")
+```
+
+## Example
+
+```{r example}
+library(spider)
+set.seed(1)
+X <- matrix(rnorm(200 * 8), 200, 8)
+y <- X[, 1] - X[, 2] + rnorm(200)
+fit <- spider(y, X, p_max = 3, q = 0.5, m = 20, seed = 42)
+fit$group[[2]][fit$selected_group[[2]], ]
+fit$meta$stop_reason
+```

@@ -10,8 +10,16 @@ Description: Implements the SPIDER model-search algorithm. It screens
     number of evaluated candidates, and retains the better-performing models
     at each dimension, producing a collection of alternative sparse models
     for studying the Rashomon effect.
-License: `use_mit_license()`, `use_gpl3_license()` or friends to pick a
-    license
+License: MIT + file LICENSE
 Config/roxygen2/version: 8.1.1
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
+Suggests: 
+    ISLR2,
+    knitr,
+    rmarkdown,
+    testthat (>= 3.0.0)
+VignetteBuilder: knitr
+Config/testthat/edition: 3
+Imports: 
+    stats
