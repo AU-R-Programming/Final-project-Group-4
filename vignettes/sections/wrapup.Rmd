@@ -64,8 +64,8 @@ fit_b$meta$warnings
 
 ## Division of labor
 
-- **Carson Schick:** setup, package installation, SPIDER algorithm, simulation study
-- **Nicholas Dermenjian:** invariants and tests, real-data vignette, SPIDER variant
+- **Carson Schick:** setup, package installation, SPIDER algorithm, simulation study, rashomon/jaccard helpers,DESINE.MD
+- **Nicholas Dermenjian:** invariants and tests, real-data vignette, SPIDER variant, Ai usage
 
 ## Session information
 

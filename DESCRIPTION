@@ -3,7 +3,6 @@ Title: Structured Search for Sparse Regression Models
 Version: 0.1.0
 Authors@R: c(
     person("Carson", "Schick", email = "czs0201@auburn.edu", role = c("aut", "cre")),
-    person("Madison", "Marshall", role = "aut"),
     person("Nicholas", "Dermenjian", role = "aut"))
 Description: Implements the SPIDER model-search algorithm. It screens
     predictors, grows retained models one variable at a time, caps the
@@ -14,6 +13,9 @@ License: MIT + file LICENSE
 Config/roxygen2/version: 8.1.1
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
+Imports: 
+    graphics,
+    stats
 Suggests: 
     ISLR2,
     knitr,
@@ -21,5 +23,3 @@ Suggests:
     testthat (>= 3.0.0)
 VignetteBuilder: knitr
 Config/testthat/edition: 3
-Imports: 
-    stats

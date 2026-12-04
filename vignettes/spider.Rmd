@@ -43,6 +43,7 @@ summary(fit)
 
 ```{r child = "sections/simulation.Rmd"}
 ```
+
 ## College analysis
 
 ```{r college-inspect}
@@ -205,8 +206,7 @@ if (length(collegePredictorSets) < 2) {
    knitr::kable(collegeJaccardResults)
 }
 ``` 
-```{r child = "sections/wrapup.Rmd"}
-```
+
 
 ## Model Results
 Running the code, we can find that we had 2 models within 2 AIC of the lowest training AIC. These models both included the variables Room.Board, perc.alumni, Expend, and Grad.rate. The model using five predictors included the additional variable Top10perc. This additional inclusion gave the two models a Jaccard distance of 0.20. This model also had the lowest training AIC. However, the lowest test RMSE came from the four-predictor model (2025.52 to 2040.39). Even though these two models had a difference of one predictor, they produced relatively similar predictive accuracy.
@@ -322,3 +322,6 @@ knitr::kable(collegeComparisonResults)
 ```
 ## Results:
 Both AIC-Spider and the five-fold CV spider were compared with the same 80/20 training/test data split, and 5 candidate model limit. Both algorithms retained 11 total models with the same 5 predictors, and produced identical testRMSEs of 2040.391.
+
+```{r child = "sections/wrapup.Rmd"}
+```
