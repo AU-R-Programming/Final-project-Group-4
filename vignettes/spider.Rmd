@@ -201,3 +201,112 @@ if (length(collegePredictorSets) < 2) {
 
 ## Model Results
 Running the code, we can find that we had 2 models within 2 AIC of the lowest training AIC. These models both included the variables Room.Board, perc.alumni, Expend, and Grad.rate. The model using five predictors included the additional variable Top10perc. This additional inclusion gave the two models a Jaccard distance of 0.20. This model also had the lowest training AIC. However, the lowest test RMSE came from the four-predictor model (2025.52 to 2040.39). Even though these two models had a difference of one predictor, they produced relatively similar predictive accuracy.
+
+```{r}
+set.seed(123)
+numberFolds <- 5
+numberCollegeTrainingRows <- nrow(collegeTrainingPredictors)
+collegeFoldLabels <- rep(seq_len(numberFolds), length.out = numberCollegeTrainingRows)
+collegeFoldIds <- sample(collegeFoldLabels)
+table(collegeFoldIds)
+```
+```{r}
+collegeCVScore <- function(model) {
+  candidatePredictors <- model.matrix(model)
+  candidateResponse <- model.response(model.frame(model))
+  validationPredictions <- numeric(length(candidateResponse))
+
+  for (fold in seq_len(numberFolds)) {
+    validationRows <- collegeFoldIds == fold
+    trainingRows <- !validationRows
+
+    foldTrainingPredictors <- candidatePredictors[trainingRows, , drop = FALSE]
+    foldTrainingResponse <- candidateResponse[trainingRows]
+    foldValidationPredictors <- candidatePredictors[validationRows, , drop = FALSE]
+
+    foldFit <- lm.fit(x = foldTrainingPredictors, y = foldTrainingResponse)
+
+    if (anyNA(foldFit$coefficients)) {
+      return(NA_real_)
+    }
+
+    foldPredictions <- drop(foldValidationPredictors %*% foldFit$coefficients)
+    validationPredictions[validationRows] <- foldPredictions
+  }
+
+  predictionErrors <- candidateResponse - validationPredictions
+  sqrt(mean(predictionErrors^2))
+}
+```
+
+```{r}
+collegeComparisonCap <- 5
+
+collegeAICComparison <- spider(
+  y = collegeTrainingResponse,
+  X = collegeTrainingPredictors,
+  p_max = 6,
+  q = 0.25,
+  m = collegeComparisonCap,
+  seed = 123
+)
+
+collegeCVSpider <- spider(
+  y = collegeTrainingResponse,
+  X = collegeTrainingPredictors,
+  p_max = 6,
+  q = 0.25,
+  m = collegeComparisonCap,
+  eval_func = collegeCVScore,
+  seed = 123
+)
+
+summary(collegeAICComparison)
+summary(collegeCVSpider)
+```
+```{r}
+collegeSearches <- list(
+  "AIC-SPIDER" = collegeAICComparison,
+  "CV-SPIDER" = collegeCVSpider
+)
+
+collegeComparisonResults <- data.frame()
+
+for (searchName in names(collegeSearches)) {
+  searchResult <- collegeSearches[[searchName]]
+  searchScores <- unlist(searchResult$criteria)
+  finiteRows <- which(is.finite(searchScores))
+  bestRow <- finiteRows[which.min(searchScores[finiteRows])]
+
+  modelSizes <- rep(
+    seq_along(searchResult$group),
+    times = lengths(searchResult$criteria)
+  )
+  bestSize <- modelSizes[bestRow]
+  rowWithinSize <- bestRow - sum(lengths(searchResult$criteria)[seq_len(bestSize - 1)])
+  predictorColumns <- searchResult$group[[bestSize]][rowWithinSize, ]
+
+  trainingMatrix <- cbind(1, collegeTrainingPredictors[, predictorColumns, drop = FALSE])
+  testMatrix <- cbind(1, collegeTestPredictors[, predictorColumns, drop = FALSE])
+
+  finalFit <- lm.fit(x = trainingMatrix, y = collegeTrainingResponse)
+  testPredictions <- drop(testMatrix %*% finalFit$coefficients)
+  testRMSE <- sqrt(mean((collegeTestResponse - testPredictions)^2))
+
+  collegeComparisonResults <- rbind(
+    collegeComparisonResults,
+    data.frame(
+      method = searchName,
+      evaluated = length(searchScores),
+      retained = sum(lengths(searchResult$selected_group)),
+      modelSize = bestSize,
+      predictors = paste(colnames(collegeTrainingPredictors)[predictorColumns], collapse = ", "),
+      testRMSE = testRMSE
+    )
+  )
+}
+
+knitr::kable(collegeComparisonResults)
+```
+## Results:
+Both AIC-Spider and the five-fold CV spider were compared with the same 80/20 training/test data split, and 5 candidate model limit. Both algorithms retained 11 total models with the same 5 predictors, and produced identical testRMSEs of 2040.391.
