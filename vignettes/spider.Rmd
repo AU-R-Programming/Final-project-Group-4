@@ -17,3 +17,158 @@ knitr::opts_chunk$set(
 ```{r setup}
 library(spider)
 ```
+## College analysis
+
+```{r college-inspect}
+str(ISLR2::College)
+colSums(is.na(ISLR2::College))
+```
+
+```{r}
+college <- ISLR2::College
+
+set.seed(123)
+
+percentTraining <- 0.8
+unroundedTraining <- percentTraining*nrow(college)
+numberTraining <- floor(unroundedTraining)
+trainingasRows <- sample(seq_len(nrow(college)), size = numberTraining)
+
+collegeTrainingData <- college[trainingasRows, ]
+collegeTestData <- college[-trainingasRows, ]
+
+nrow(collegeTrainingData)
+nrow(collegeTestData)
+
+```
+
+```{r}
+collegeTrainingResponse <- collegeTrainingData$Outstate
+collegeTestResponse <- collegeTestData$Outstate
+
+collegeTrainingPredictors <- model.matrix(Outstate ~ ., data = collegeTrainingData)
+collegeTestPredictors <- model.matrix(Outstate ~ ., data = collegeTestData)
+
+collegeTrainingPredictors <- collegeTrainingPredictors[, -1, drop = FALSE]
+collegeTestPredictors <- collegeTestPredictors[, -1, drop = FALSE]
+
+dim(collegeTrainingPredictors)
+dim(collegeTestPredictors)
+identical(colnames(collegeTrainingPredictors), colnames(collegeTestPredictors))
+```
+```{r}
+collegeSpider <- spider(
+  y = collegeTrainingResponse,
+  X = collegeTrainingPredictors,
+  p_max = 6,
+  q = 0.25,
+  m = NULL,
+  seed = 123
+)
+
+summary(collegeSpider)
+```
+```{r}
+collegeAICTolerance <- 2
+collegeAICScores <- unlist(collegeSpider$criteria)
+collegeBestAIC <- min(collegeAICScores[is.finite(collegeAICScores)])
+
+collegeRashomonRows <- lapply(collegeSpider$criteria, function(scores) {
+  which(is.finite(scores) & scores <= collegeBestAIC + collegeAICTolerance)
+})
+
+collegeBestAIC
+sum(lengths(collegeRashomonRows))
+```
+
+```{r}
+collegeRashomonResults <- data.frame()
+
+for (modelSize in seq_along(collegeRashomonRows)) {
+  for (modelRow in collegeRashomonRows[[modelSize]]) {
+    predictorColumns <- collegeSpider$group[[modelSize]][modelRow, ]
+    predictorNames <- colnames(collegeTrainingPredictors)[predictorColumns]
+
+    trainingMatrix <- cbind(1, collegeTrainingPredictors[, predictorColumns, drop = FALSE])
+    testMatrix <- cbind(1, collegeTestPredictors[, predictorColumns, drop = FALSE])
+
+    collegeFit <- lm.fit(trainingMatrix, collegeTrainingResponse)
+    collegePredictions <- drop(testMatrix %*% collegeFit$coefficients)
+    collegeTestRMSE <- sqrt(mean((collegeTestResponse - collegePredictions)^2))
+
+    collegeRashomonResults <- rbind(
+      collegeRashomonResults,
+      data.frame(
+        modelSize = modelSize,
+        predictors = paste(predictorNames, collapse = ", "),
+        trainingAIC = collegeSpider$criteria[[modelSize]][modelRow],
+        testRMSE = collegeTestRMSE
+      )
+    )
+  }
+}
+
+knitr::kable(collegeRashomonResults)
+```
+
+```{r}
+collegeModelSizes <- rep(
+  seq_along(collegeSpider$criteria),
+  times = lengths(collegeSpider$criteria)
+)
+
+plot(
+  collegeModelSizes, collegeAICScores,
+  xlab = "Number of predictors",
+  ylab = "Training AIC",
+  main = "College SPIDER models by size",
+  pch = 19
+)
+
+abline(h = collegeBestAIC + collegeAICTolerance, lty = 2)
+```
+```{r}
+collegePredictorSets <- strsplit(collegeRashomonResults$predictors, ", ")
+collegePredictorNames <- colnames(collegeTrainingPredictors)
+
+collegeInclusionCounts <- table(
+  factor(unlist(collegePredictorSets), levels = collegePredictorNames)
+)
+
+collegeInclusion <- data.frame(
+  predictor = collegePredictorNames,
+  modelsIncluded = as.integer(collegeInclusionCounts)
+)
+
+collegeInclusion$percentIncluded <-
+  100 * collegeInclusion$modelsIncluded / length(collegePredictorSets)
+
+collegeInclusion <- collegeInclusion[order(-collegeInclusion$modelsIncluded), ]
+
+knitr::kable(collegeInclusion)
+```
+```{r}
+if (length(collegePredictorSets) < 2) {
+  cat("Only one model qualified, so there are no pairs to compare.")
+} else {
+  collegeModelPairs <- combn(seq_along(collegePredictorSets), 2)
+
+  collegeJaccardDistances <- apply(collegeModelPairs, 2, function(modelPair) {
+    firstSet <- collegePredictorSets[[modelPair[1]]]
+    secondSet <- collegePredictorSets[[modelPair[2]]]
+
+    1 - length(intersect(firstSet, secondSet)) /
+      length(union(firstSet, secondSet))
+  })
+
+  collegeJaccardResults <- data.frame(
+    firstModel = collegeModelPairs[1, ],
+    secondModel = collegeModelPairs[2, ],
+    jaccardDistance = collegeJaccardDistances
+  )
+
+  knitr::kable(collegeJaccardResults)
+}
+```
+## Model Results
+Running the code, we can find that we had 2 models within 2 AIC of the lowest training AIC. These models both included the variables Room.Board, perc.alumni, Expend, and Grad.rate. The model using five predictors included the additional variable Top10perc. This additional inclusion gave the two models a Jaccard distance of 0.20. This model also had the lowest training AIC. However, the lowest test RMSE came from the four-predictor model (2025.52 to 2040.39). Even though these two models had a difference of one predictor, they produced relatively similar predictive accuracy.
