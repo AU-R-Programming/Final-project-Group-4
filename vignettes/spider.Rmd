@@ -45,6 +45,15 @@ summary(fit)
 ```
 
 ## College analysis
+We predict out-of-state tuition (`Outstate`) for 777 colleges from the
+other 17 variables. The data have no missing values (checked below), so
+no rows are removed. The only factor, `Private`, is converted by
+`model.matrix()` into a single 0/1 column, `PrivateYes`, giving 17
+numeric predictors. The data are split 80/20 into training (621 rows)
+and test (156 rows) sets with `set.seed(123)`. SPIDER is run only on
+the training data with `p_max = 6`, `q = 0.25`, and no cap (`m = NULL`),
+and the Rashomon set uses a tolerance of delta AIC <= 2. These settings
+were fixed before looking at any test-set results.
 
 ```{r college-inspect}
 str(ISLR2::College)
@@ -209,7 +218,36 @@ if (length(collegePredictorSets) < 2) {
 
 
 ## Model Results
-Running the code, we can find that we had 2 models within 2 AIC of the lowest training AIC. These models both included the variables Room.Board, perc.alumni, Expend, and Grad.rate. The model using five predictors included the additional variable Top10perc. This additional inclusion gave the two models a Jaccard distance of 0.20. This model also had the lowest training AIC. However, the lowest test RMSE came from the four-predictor model (2025.52 to 2040.39). Even though these two models had a difference of one predictor, they produced relatively similar predictive accuracy.
+
+Running the code, we can find that we had 2 models within 2 AIC of the
+lowest training AIC. These models both included the variables
+Room.Board, perc.alumni, Expend, and Grad.Rate. The model using five
+predictors included the additional variable Top10perc. This additional
+inclusion gave the two models a Jaccard distance of 0.20. The
+five-predictor model also had the lowest training AIC. However, the
+lowest test RMSE came from the four-predictor model (2025.52 vs
+2040.39). Even though these two models had a difference of one
+predictor, they produced relatively similar predictive accuracy.
+
+These results are weak evidence of a Rashomon effect. With q = 0.25,
+screening kept only 5 of the 17 predictors, so the search stopped at
+five predictors ("no eligible children") and could only produce nested
+models. The two near-optimal models differ by one added predictor
+rather than by using different predictors, so they do not represent
+genuinely different explanations. The results also come from a single
+train/test split, and the AIC values are in-sample.
+
+## SPIDER variant: CV-SPIDER
+
+CV-SPIDER replaces AIC with 5-fold cross-validated RMSE as the criterion
+used for both screening and retention. It is passed to `spider()`
+through the existing `eval_func` argument, so no new arguments are
+needed and the baseline algorithm is unchanged. The folds are formed
+only within the training data, so model-selection resampling is kept
+separate from the final test set, which is used only once to evaluate
+the chosen model. Both searches use the same split, seed, `q = 0.25`,
+`p_max = 6`, and cap `m = 5`, so they evaluate the same number of
+models (31 each), giving an equal computational budget.
 
 ```{r}
 set.seed(123)
@@ -217,10 +255,10 @@ numberFolds <- 5
 numberCollegeTrainingRows <- nrow(collegeTrainingPredictors)
 collegeFoldLabels <- rep(seq_len(numberFolds), length.out = numberCollegeTrainingRows)
 collegeFoldIds <- sample(collegeFoldLabels) #Samples from the 5 labels
-table(collegeFoldIds) #Provides scores for each model based on five-fold cross validation
+table(collegeFoldIds) #Number of training rows in each #fold
 ```
 ```{r}
-#calculates RSME across for all 5 folds
+#calculates RMSE across for all 5 folds
 collegeCVScore <- function(model) {
   candidatePredictors <- model.matrix(model)
   candidateResponse <- model.response(model.frame(model))
@@ -250,7 +288,7 @@ collegeCVScore <- function(model) {
 ```
 
 ```{r}
-#Compares AIC-SPIDER and CV-SPIDER using RSME
+#Compares AIC-SPIDER and CV-SPIDER using RMSE
 collegeComparisonCap <- 5
 
 collegeAICComparison <- spider(
@@ -276,7 +314,7 @@ summary(collegeAICComparison)
 summary(collegeCVSpider)
 ```
 ```{r}
-#Refits the best model from each method and compares their test RSME
+#Refits the best model from each method and compares their test RMSE
 collegeSearches <- list(
   "AIC-SPIDER" = collegeAICComparison,
   "CV-SPIDER" = collegeCVSpider
@@ -321,7 +359,8 @@ for (searchName in names(collegeSearches)) {
 knitr::kable(collegeComparisonResults)
 ```
 ## Results:
-Both AIC-Spider and the five-fold CV spider were compared with the same 80/20 training/test data split, and 5 candidate model limit. Both algorithms retained 11 total models with the same 5 predictors, and produced identical testRMSEs of 2040.391.
+Both AIC-SPIDER and the five-fold CV-SPIDER were compared with the same 80/20 training/test data split and a 5-candidate model limit. Both algorithms evaluated 31 models, retained 11 models, and chose the same best model with 5 predictors, and produced identical test RMSEs of 2040.391. The results are identical because screening kept only 5 of
+the 17 predictors, so the search space was too small for the two criteria to rank the candidates differently.
 
 ```{r child = "sections/wrapup.Rmd"}
 ```
