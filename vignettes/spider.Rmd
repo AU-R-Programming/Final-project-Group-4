@@ -43,6 +43,7 @@ summary(fit)
 
 ```{r child = "sections/simulation.Rmd"}
 ```
+
 ## College analysis
 
 ```{r college-inspect}
