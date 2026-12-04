@@ -62,7 +62,7 @@ in `tests/testthat/test-spider.R`.
 ## Tie, failure, and missing-value policies
 
 Missing values: `spider()` stops with an error if `X` or `y` contains
-an NA. If rows were dropped separately for each model, models would
+an NA or an infinite value. If rows were dropped separately for each model, models would
 be fit on different data and their AIC values could not be compared.
 
 Quantile type: we use `quantile_type = 1`, so the threshold is always
@@ -73,9 +73,11 @@ than a fraction q can be retained. We keep all tied models because
 they are equally good, and each one is equally valuable for growing
 models in later iterations.
 
-Failed fits: if a model fails to fit or gives a non-finite AIC, its
-row is kept with an NA so the rows and AIC values stay lined up. It
-is left out of the threshold calculation and is never retained.
+Failed fits: if a model fails to fit, has exactly collinear predictors
+(such as a duplicated column), or gives a non-finite AIC, its row is
+kept with an NA so the rows and AIC values stay lined up. It is left
+out of the threshold calculation and is never retained, and `spider()`
+gives a warning saying how many fits failed.
 
 Randomness: the seed is set once and only used when sampling m
 candidates. The user's random-number state is restored afterward,

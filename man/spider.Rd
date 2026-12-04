@@ -55,10 +55,11 @@ empirical \code{q}-quantile of the criterion at each dimension are retained.
 \details{
 \strong{Ties:} every model with score \code{<=} the threshold is retained, so more
 than a fraction \code{q} may be kept.
-\strong{Failed fits:} a candidate whose fit errors or whose score is nonfinite
+\strong{Failed fits:} a candidate whose fit errors, is rank-deficient (for
+example two exactly collinear columns), or whose score is nonfinite
 keeps its row in \code{group} with criterion \code{NA}; it is excluded from the
-quantile and never retained.
-\strong{Missing values:} not allowed; remove or impute them first.
+quantile and never retained. A warning reports how many fits failed.
+\strong{Missing or infinite values:} not allowed; remove or impute them first.
 \strong{Stopping:} the search ends at \code{p_max}, or earlier when no eligible
 child models exist or no model is retained. Entries of \code{group},
 \code{criteria}, and \code{selected_group} beyond \code{meta$completed_depth} are \code{NULL}.

@@ -1,0 +1,330 @@
+## Simulation study
+
+```{r sim-setup, include = FALSE}
+library(spider)
+```
+
+### Data-generating mechanism
+
+Each simulated dataset has 300 observations and 18 predictors. The
+response y is driven by three hidden signals, Z1, Z2, and Z3. Each is
+an independent standard normal variable, and SPIDER never sees them.
+Instead, it only sees noisy copies of them:
+
+| Block | Predictors | Copies of | Weight in y |
+|---|---|---|---|
+| A | x1 - x4   | Z1 | 1.0 |
+| B | x5 - x8   | Z2 | 0.8 |
+| C | x9 - x12  | Z3 | 0.6 |
+| Noise | x13 - x18 | nothing | 0 |
+
+Each block member is its hidden signal plus its own random noise:
+x = Z + e, where e is normal with mean 0 and standard deviation sigma.
+
+We wanted any two members of the same block to have a correlation of
+0.85. For this setup, the correlation between two members is
+1 / (1 + sigma^2), so:
+
+    1 / (1 + sigma^2) = 0.85
+    1 + sigma^2       = 1 / 0.85 = 1.1765
+    sigma^2           = 0.1765
+    sigma             = sqrt(0.1765) = 0.420
+
+So each predictor is its block's signal plus noise with standard
+deviation 0.42. That makes each predictor about 92% correlated with
+its hidden signal (1 / sqrt(1.1765) = 0.922). The six noise predictors
+are independent standard normals.
+
+The response is:
+
+    y = 1.0 * Z1 + 0.8 * Z2 + 0.6 * Z3 + error,   error ~ N(0, 1)
+
+How much of y can any model explain?
+
+    variance from the signals = 1.0^2 + 0.8^2 + 0.6^2 = 1.00 + 0.64 + 0.36 = 2.00
+    variance from the error   = 1.00
+    total variance of y       = 2.00 + 1.00 = 3.00
+    best possible R-squared   = 2.00 / 3.00 = 0.667
+
+Because the four members of a block are interchangeable copies of the
+same signal, choosing one member from each block (for example
+x1, x5, x9 or x3, x7, x12) should approximate the true model. That
+gives 4 x 4 x 4 = 64 different three-predictor models that could fit
+almost equally well. Whether they actually do, and what the best models
+look like, is what the study checks.
+
+**Control.** To show that the correlated blocks are what create this
+effect, we also simulate an uncorrelated version. All 18 predictors are
+independent standard normals, and y = 1.0 * x1 + 0.8 * x5 + 0.6 * x9 +
+error, with the same weights and error. Here only one model captures
+the signal.
+
+```{r sim-functions}
+blocks <- list(A = 1:4, B = 5:8, C = 9:12)
+noise_cols <- 13:18
+
+simulate_blocks <- function(n = 300, rho = 0.85, correlated = TRUE, seed) {
+  set.seed(seed)
+  if (correlated) {
+    sigma <- sqrt(1 / rho - 1)                  # 0.420 for rho = 0.85
+    Z <- matrix(rnorm(n * 3), n, 3)
+    X <- cbind(
+      sapply(1:4, function(j) Z[, 1] + rnorm(n, sd = sigma)),
+      sapply(1:4, function(j) Z[, 2] + rnorm(n, sd = sigma)),
+      sapply(1:4, function(j) Z[, 3] + rnorm(n, sd = sigma)),
+      matrix(rnorm(n * 6), n, 6)
+    )
+    y <- 1.0 * Z[, 1] + 0.8 * Z[, 2] + 0.6 * Z[, 3] + rnorm(n)
+  } else {
+    X <- matrix(rnorm(n * 18), n, 18)
+    y <- 1.0 * X[, 1] + 0.8 * X[, 5] + 0.6 * X[, 9] + rnorm(n)
+  }
+  colnames(X) <- paste0("x", 1:18)
+  list(X = X, y = y)
+}
+```
+
+We check one dataset to confirm the mechanism behaves as designed:
+
+```{r sim-check}
+chk <- simulate_blocks(seed = 1)
+round(cor(chk$X[, 1:4]), 2)                          # block A members
+round(summary(lm(chk$y ~ chk$X[, c(1, 5, 9)]))$r.squared, 3)
+```
+
+### Measuring recovery
+
+The assignment asks us to judge recovery by block, not by one exact
+subset. A model **recovers block A** if it contains at least one of
+x1–x4 (and likewise for B and C). For the control, where each signal is
+a single predictor, recovering a block means containing that exact
+predictor (x1, x5, or x9).
+
+```{r sim-metrics}
+signal_sets <- function(correlated) {
+  if (correlated) blocks else list(A = 1, B = 5, C = 9)
+}
+
+model_metrics <- function(fit, correlated, delta = 2) {
+  rs <- rashomon_set(fit, delta = delta)
+  sets <- lapply(strsplit(rs$key, "-"), as.integer)
+  sig <- signal_sets(correlated)
+  signal_cols <- unlist(sig)
+
+  has_block <- sapply(sig, function(b) vapply(sets, function(s) any(s %in% b), logical(1)))
+  has_block <- matrix(has_block, nrow = length(sets))
+  has_noise <- vapply(sets, function(s) any(!s %in% signal_cols), logical(1))
+  screened_blocks <- sapply(sig, function(b) any(fit$id_screening %in% b))
+
+  list(
+    evaluated      = sum(lengths(fit$criteria)),
+    retained       = sum(lengths(fit$selected_group)),
+    best_aic       = min(rs$criterion),
+    rash_size      = nrow(rs),
+    rash_mean_dim  = mean(rs$dimension),
+    jaccard        = jaccard_diversity(rs),
+    recover_all    = mean(rowSums(has_block) == length(sig)),
+    recover_block  = colMeans(has_block),
+    any_noise      = mean(has_noise),
+    screen_all     = all(screened_blocks),
+    dims           = rs$dimension
+  )
+}
+```
+
+### Exploration settings
+
+All settings were fixed **before** looking at any results. Every run
+uses `p_max = 6`, and the Rashomon set is every model with an AIC
+within 2 of the best model (delta AIC <= 2).
+
+```{r sim-settings}
+settings <- data.frame(
+  setting    = c("Narrow", "Medium", "Broad", "Control (Medium)"),
+  q          = c(0.3, 0.5, 0.7, 0.5),
+  m          = c(20, 50, 200, 50),
+  correlated = c(TRUE, TRUE, TRUE, FALSE)
+)
+knitr::kable(settings)
+```
+
+### Running the study
+
+Each of the 20 replicates uses its own seed (1–20) both to generate the
+data and for SPIDER's candidate sampling, so the whole study is
+reproducible.
+
+```{r sim-run}
+n_rep <- 20
+results <- list()
+
+for (r in seq_len(n_rep)) {
+  for (s in seq_len(nrow(settings))) {
+    st <- settings[s, ]
+    dat <- simulate_blocks(correlated = st$correlated, seed = r)
+    time <- system.time(
+      fit <- spider(dat$y, dat$X, p_max = 6, q = st$q, m = st$m, seed = r)
+    )[["elapsed"]]
+    met <- model_metrics(fit, st$correlated)
+    met$time <- time
+    met$setting <- st$setting
+    met$rep <- r
+    results[[length(results) + 1]] <- met
+  }
+}
+```
+
+### Results
+
+Each cell is the mean (SD) across the 20 replicates.
+
+```{r sim-table}
+fmt <- function(x, digits = 2) {
+  sprintf(paste0("%.", digits, "f (%.", digits, "f)"),
+          mean(x, na.rm = TRUE), sd(x, na.rm = TRUE))
+}
+pull_metric <- function(setting, field) {
+  vapply(Filter(function(r) r$setting == setting, results),
+         function(r) as.numeric(r[[field]]), numeric(1))
+}
+
+summary_tab <- do.call(rbind, lapply(settings$setting, function(s) {
+  data.frame(
+    Setting                  = s,
+    `Time (s)`               = fmt(pull_metric(s, "time")),
+    Evaluated                = fmt(pull_metric(s, "evaluated"), 1),
+    Retained                 = fmt(pull_metric(s, "retained"), 1),
+    `Best AIC`               = fmt(pull_metric(s, "best_aic"), 1),
+    `Rashomon size`          = fmt(pull_metric(s, "rash_size"), 1),
+    `Mean model size`        = fmt(pull_metric(s, "rash_mean_dim")),
+    `Jaccard diversity`      = fmt(pull_metric(s, "jaccard")),
+    `Recover all blocks (%)` = fmt(100 * pull_metric(s, "recover_all"), 1),
+    `Any noise (%)`          = fmt(100 * pull_metric(s, "any_noise"), 1),
+    `Screening kept all blocks (%)` = sprintf("%.0f", 100 * mean(pull_metric(s, "screen_all"))),
+    check.names = FALSE
+  )
+}))
+knitr::kable(summary_tab, align = "lcccccccccc")
+```
+
+**Model-size distribution of the Rashomon set.** Proportion of all
+Rashomon models (pooled over the 20 replicates) at each dimension:
+
+```{r sim-sizes}
+size_tab <- t(sapply(settings$setting, function(s) {
+  d <- unlist(lapply(Filter(function(r) r$setting == s, results), `[[`, "dims"))
+  round(table(factor(d, levels = 1:6)) / length(d), 2)
+}))
+colnames(size_tab) <- paste("dim", 1:6)
+knitr::kable(size_tab)
+```
+
+**Recovery by block.** Percentage of Rashomon models containing at
+least one member of each block:
+
+```{r sim-block-recovery, fig.width = 7, fig.height = 4}
+rec <- sapply(settings$setting, function(s) {
+  rowMeans(sapply(Filter(function(r) r$setting == s, results),
+                  `[[`, "recover_block")) * 100
+})
+barplot(rec, beside = TRUE, ylim = c(0, 130), yaxt = "n",
+        col = c("#4C72B0", "#55A868", "#C44E52"),
+        ylab = "Rashomon models recovering block (%)",
+        main = "Block recovery by setting")
+axis(2, at = seq(0, 100, 20))
+legend("top", horiz = TRUE, fill = c("#4C72B0", "#55A868", "#C44E52"),
+       legend = c("Block A (1.0)", "Block B (0.8)", "Block C (0.6)"),
+       bty = "n", cex = 0.85)
+```
+
+### A representative run
+
+To make the averages concrete, we look in detail at replicate 1 under
+the Medium setting.
+
+```{r sim-rep}
+dat1 <- simulate_blocks(seed = 1)
+fit1 <- spider(dat1$y, dat1$X, p_max = 6, q = 0.5, m = 50, seed = 1)
+summary(fit1)
+```
+
+```{r sim-rep-plot, fig.width = 7, fig.height = 4.5}
+plot(fit1)
+```
+
+The Rashomon set (delta AIC <= 2) for this run:
+
+```{r sim-rep-rashomon}
+rs1 <- rashomon_set(fit1, delta = 2)
+knitr::kable(rs1[, c("dimension", "predictors", "criterion", "delta_criterion")],
+             digits = 2)
+```
+
+For comparison, the Rashomon set from replicate 1 of the uncorrelated
+control:
+
+```{r sim-rep-control}
+datc <- simulate_blocks(correlated = FALSE, seed = 1)
+fitc <- spider(datc$y, datc$X, p_max = 6, q = 0.5, m = 50, seed = 1)
+rsc <- rashomon_set(fitc, delta = 2)
+knitr::kable(rsc[, c("dimension", "predictors", "criterion", "delta_criterion")],
+             digits = 2)
+```
+
+Pairwise Jaccard distances within the correlated Rashomon set:
+
+```{r sim-rep-jaccard}
+knitr::kable(round(jaccard_matrix(rs1), 2))
+```
+
+To see *how* the good models differ, the figure below shows which
+predictors appear in the 20 best models of this run (all dimensions,
+ranked by AIC). Columns are grouped by block.
+
+```{r sim-rep-inclusion, fig.width = 7.5, fig.height = 5.5}
+mods1 <- extract_models(fit1)
+top20 <- head(mods1[order(mods1$criterion), ], 20)
+sets20 <- lapply(strsplit(top20$key, "-"), as.integer)
+inc <- t(sapply(sets20, function(s) as.integer(1:18 %in% s)))
+block_id <- rep(1:4, c(4, 4, 4, 6))           # A, B, C, noise
+shade <- inc * matrix(block_id, 20, 18, byrow = TRUE)
+op <- par(mar = c(4, 9, 3, 1))
+image(1:18, 1:20, t(shade[20:1, ]),
+      col = c("white", "#4C72B0", "#55A868", "#C44E52", "grey45"),
+      breaks = c(-0.5, 0.5, 1.5, 2.5, 3.5, 4.5),
+      axes = FALSE, xlab = "", ylab = "",
+      main = "Predictors in the 20 best models (replicate 1, Medium)")
+axis(1, at = 1:18, labels = paste0("x", 1:18), las = 2, cex.axis = 0.75)
+axis(2, at = 20:1, labels = sprintf("%.1f", top20$criterion - min(top20$criterion)),
+     las = 1, cex.axis = 0.7)
+mtext(expression(Delta * "AIC"), side = 2, line = 3)
+abline(v = c(4.5, 8.5, 12.5), lwd = 2)
+abline(h = seq(0.5, 20.5, 1), col = "grey90")
+par(op)
+```
+
+### Interpretation
+For the correlated design, some models are nearly equally optimal
+because they vary slightly in predictors, such as exchanging x2 for x3,
+in the same predictor block. All nearly optimal models for the control
+design, on the other hand, contain the predictors {x1, x5, x9} as well
+as various noise predictors. Since the models in both designs differ
+by only one or two predictors, both designs produce similar Jaccard
+scores. In order to distinguish between them, noise predictors and
+target predictors must be considered separately.
+
+Moving from Narrow to Broad, time and models evaluated grow with m,
+while the Rashomon set shrinks (4.8 to 3.2) and becomes more diverse
+(Jaccard 0.27 to 0.40). Medium and Broad reach almost the same best
+AIC (888.4 vs 888.0), but Broad lets noise in (18%). Narrow dropped
+Block C, the weakest signal, in 95% of replicates, leaving its best
+AIC about 73 worse.
+
+The best correlated design models include 5-6 predictors because
+averaging two predictors of the same target signal increases the
+correlation of the average predictor with the target signal from
+0.922 to 0.959.
+
+Since these results are based on in-sample AIC, they don't provide any
+information on how these designs would perform in predicting out of
+sample data.

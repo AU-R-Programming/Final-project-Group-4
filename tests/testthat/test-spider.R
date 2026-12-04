@@ -111,7 +111,10 @@ test_that("ties at the threshold are all retained", {
 test_that("failed or nonfinite scores are stored as NA and never retained", {
   dat <- make_data(p = 6)
   bad <- function(fit) if (length(stats::coef(fit)) == 3) NaN else stats::AIC(fit)
-  fit <- spider(dat$y, dat$X, p_max = 3, q = 0.5, eval_func = bad)
+  expect_warning(
+    fit <- spider(dat$y, dat$X, p_max = 3, q = 0.5, eval_func = bad),
+    "failed"
+  )
   expect_true(all(is.na(fit$criteria[[2]])))
   expect_length(fit$selected_group[[2]], 0)
   expect_equal(fit$meta$stop_reason, "no retained models")
@@ -129,6 +132,34 @@ test_that("invalid inputs give informative errors", {
   expect_error(spider(dat$y[-1], dat$X, p_max = 3, q = 0.5), "rows")
   Xna <- dat$X; Xna[1, 1] <- NA
   expect_error(spider(dat$y, Xna, p_max = 3, q = 0.5), "missing")
+  yinf <- dat$y; yinf[3] <- Inf
+  expect_error(spider(yinf, dat$X, p_max = 3, q = 0.5), "infinite")
+  Xinf <- dat$X; Xinf[2, 2] <- -Inf
+  expect_error(spider(dat$y, Xinf, p_max = 3, q = 0.5), "infinite")
   expect_error(spider(dat$y, dat$X, p_max = 3, q = 0.5, family = "binomial"),
                "gaussian")
+})
+
+
+test_that("rank-deficient candidates are treated as failed", {
+  set.seed(1)
+  X <- matrix(stats::rnorm(60 * 3), 60, 3)
+  X <- cbind(X, X[, 1])                 # column 4 duplicates column 1
+  y <- X[, 1] + stats::rnorm(60)
+  expect_warning(fit <- spider(y, X, p_max = 2, q = 1, seed = 1), "rank-deficient")
+  g2 <- fit$group[[2]]
+  bad <- which(g2[, 1] == 1 & g2[, 2] == 4)
+  expect_true(is.na(fit$criteria[[2]][bad]))
+  expect_false(bad %in% fit$selected_group[[2]])
+  expect_length(fit$criteria[[2]], nrow(g2))   # alignment intact
+  expect_spider_invariants(fit)
+})
+
+test_that("a one-column matrix y is accepted and cleaned", {
+  set.seed(2)
+  X <- matrix(stats::rnorm(50 * 4), 50, 4)
+  y <- matrix(X[, 1] + stats::rnorm(50), ncol = 1)
+  fit <- spider(y, X, p_max = 2, q = 0.5)
+  expect_spider_invariants(fit)
+  expect_equal(fit$meta$n, 50)
 })

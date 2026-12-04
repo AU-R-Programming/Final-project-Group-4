@@ -28,10 +28,11 @@
 #' @details
 #' **Ties:** every model with score `<=` the threshold is retained, so more
 #' than a fraction `q` may be kept.
-#' **Failed fits:** a candidate whose fit errors or whose score is nonfinite
+#' **Failed fits:** a candidate whose fit errors, is rank-deficient (for
+#' example two exactly collinear columns), or whose score is nonfinite
 #' keeps its row in `group` with criterion `NA`; it is excluded from the
-#' quantile and never retained.
-#' **Missing values:** not allowed; remove or impute them first.
+#' quantile and never retained. A warning reports how many fits failed.
+#' **Missing or infinite values:** not allowed; remove or impute them first.
 #' **Stopping:** the search ends at `p_max`, or earlier when no eligible
 #' child models exist or no model is retained. Entries of `group`,
 #' `criteria`, and `selected_group` beyond `meta$completed_depth` are `NULL`.
@@ -53,11 +54,13 @@ spider <- function(y,
                    eval_func = AIC,
                    seed = 123,
                    quantile_type = 1) {
-  criterion_label <- deparse(substitute(eval_func))
+  criterion_label <- deparse1(substitute(eval_func))
   call <- match.call()
 
-  X <- validate_spider_inputs(y, X, p_max, q, m, family, eval_func,
+  v <- validate_spider_inputs(y, X, p_max, q, m, family, eval_func,
                               seed, quantile_type)
+  y <- v$y
+  X <- v$X
   p <- ncol(X)
   p_max <- as.integer(p_max)
   cap <- if (is.null(m)) Inf else as.integer(m)
@@ -134,8 +137,9 @@ spider <- function(y,
   }
 
   if (any(n_failed > 0)) {
-    warn <- c(warn, sprintf("%d candidate fit(s) failed or gave a nonfinite score; stored with criterion NA.",
+    warn <- c(warn, sprintf("%d candidate fit(s) failed, were rank-deficient, or gave a nonfinite score; stored with criterion NA.",
                             sum(n_failed)))
+    warning(warn, call. = FALSE)
   }
 
   structure(
@@ -159,7 +163,7 @@ spider <- function(y,
         seed = seed,
         seed_rule = "set.seed(seed) once at start; sample.int() only when available candidates > m; caller RNG restored",
         tie_rule = "all models with criterion <= threshold are retained",
-        failure_policy = "failed/nonfinite fits stored with NA criterion, excluded from quantile, never retained",
+        failure_policy = "failed, rank-deficient, or nonfinite fits stored with NA criterion, excluded from quantile, never retained",
         completed_depth = depth,
         stop_reason = stop_reason,
         n_available = n_available,
@@ -197,8 +201,8 @@ validate_spider_inputs <- function(y, X, p_max, q, m, family, eval_func,
   if (length(y) != nrow(X)) {
     stop(sprintf("`y` has length %d but `X` has %d rows.", length(y), nrow(X)), call. = FALSE)
   }
-  if (anyNA(y) || anyNA(X)) {
-    stop("`y` and `X` must not contain missing values; remove or impute them first.", call. = FALSE)
+  if (any(!is.finite(y)) || any(!is.finite(X))) {
+    stop("`y` and `X` must not contain missing or infinite values; remove or impute them first.", call. = FALSE)
   }
   if (!is_whole(p_max) || p_max < 1 || p_max > ncol(X)) {
     stop(sprintf("`p_max` must be a whole number between 1 and ncol(X) = %d.", ncol(X)), call. = FALSE)
@@ -224,14 +228,14 @@ validate_spider_inputs <- function(y, X, p_max, q, m, family, eval_func,
   if (!is_whole(quantile_type) || !quantile_type %in% 1:9) {
     stop("`quantile_type` must be an integer from 1 to 9.", call. = FALSE)
   }
-  X
+  list(y = y, X = X)
 }
 
 # Fit one subset and return a finite score or NA.
 score_subset <- function(S, y, X, family, eval_func) {
   dat <- data.frame(y = y, X[, S, drop = FALSE])
   fit <- tryCatch(stats::lm(y ~ ., data = dat), error = function(e) NULL)
-  if (is.null(fit)) return(NA_real_)
+  if (is.null(fit) || anyNA(stats::coef(fit))) return(NA_real_)
   val <- tryCatch(eval_func(fit), error = function(e) NA_real_)
   if (!is.numeric(val) || length(val) != 1 || !is.finite(val)) return(NA_real_)
   as.numeric(val)
