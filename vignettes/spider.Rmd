@@ -17,6 +17,32 @@ knitr::opts_chunk$set(
 ```{r setup}
 library(spider)
 ```
+## Introduction
+
+`spider` implements the SPIDER model-search algorithm, which builds a
+structured collection of sparse linear regression models instead of a
+single "best" model.
+
+Repository: https://github.com/AU-R-Programming/Final-project-Group-4
+
+### Installation
+
+    # install.packages("remotes")
+    remotes::install_github("AU-R-Programming/Final-project-Group-4")
+
+### Minimal example
+
+```{r minimal-example}
+set.seed(1)
+X <- matrix(rnorm(200 * 8), 200, 8)
+y <- X[, 1] - X[, 2] + rnorm(200)
+fit <- spider(y, X, p_max = 3, q = 0.5, m = 20, seed = 42)
+fit
+summary(fit)
+```
+
+```{r child = "sections/simulation.Rmd"}
+```
 ## College analysis
 
 ```{r college-inspect}
@@ -167,8 +193,11 @@ if (length(collegePredictorSets) < 2) {
     jaccardDistance = collegeJaccardDistances
   )
 
-  knitr::kable(collegeJaccardResults)
+   knitr::kable(collegeJaccardResults)
 }
+``` 
+```{r child = "sections/wrapup.Rmd"}
 ```
+
 ## Model Results
 Running the code, we can find that we had 2 models within 2 AIC of the lowest training AIC. These models both included the variables Room.Board, perc.alumni, Expend, and Grad.rate. The model using five predictors included the additional variable Top10perc. This additional inclusion gave the two models a Jaccard distance of 0.20. This model also had the lowest training AIC. However, the lowest test RMSE came from the four-predictor model (2025.52 to 2040.39). Even though these two models had a difference of one predictor, they produced relatively similar predictive accuracy.
