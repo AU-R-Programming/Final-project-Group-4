@@ -1,4 +1,4 @@
-# Helper: check every invariant from the SPIDER specification (Section 6)
+# check every invariant from the SPIDER specification (Section 6)
 expect_spider_invariants <- function(obj) {
   expect_s3_class(obj, "spider")
   depth <- obj$meta$completed_depth

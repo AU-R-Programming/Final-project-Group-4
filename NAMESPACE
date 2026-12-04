@@ -5,6 +5,10 @@ S3method(print,spider)
 S3method(print,summary.spider)
 S3method(summary,spider)
 export(extract_models)
+export(jaccard_diversity)
+export(jaccard_matrix)
+export(predictor_frequency)
+export(rashomon_set)
 export(spider)
 importFrom(stats,
   AIC,
