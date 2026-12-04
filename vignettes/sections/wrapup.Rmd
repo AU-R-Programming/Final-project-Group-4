@@ -1,0 +1,74 @@
+## Bug report: rank-deficient models received a valid AIC
+
+**Failing example.** A dataset where one column is an exact copy of
+another (column 4 duplicates column 1):
+
+```{r bug-data}
+set.seed(1)
+Xb <- matrix(rnorm(60 * 3), 60, 3)
+Xb <- cbind(Xb, Xb[, 1])            # x4 is an exact copy of x1
+colnames(Xb) <- paste0("x", 1:4)
+yb <- Xb[, 1] + rnorm(60)
+```
+
+**Incorrect behavior.** `lm()` does not give an error when two
+predictors are exactly collinear. It sets one coefficient to `NA` and
+quietly fits the smaller model:
+
+```{r bug-lm}
+fit_dup <- lm(yb ~ x1 + x4, data = data.frame(yb, Xb))
+coef(fit_dup)
+c(AIC_x1_only = AIC(lm(yb ~ x1, data = data.frame(yb, Xb))),
+  AIC_x1_x4   = AIC(fit_dup))
+```
+
+These AIC values are equal, so the model {x1, x4} is really the single-predictor model {x1}. Under the original scoring rule, this row was stored in `group[[2]]` and compared against genuine two-predictor models, so it could be retained and grown further. No warning was generated
+
+**Underlying cause.** Our failure policy only caught fits that *errored*
+(`tryCatch` returned `NULL`). Rank deficiency doesn't error, so the
+aliased model passed through. The row still had two columns, so our
+invariant tests passed, but it was not really a two-predictor model.
+
+**Test that exposes it.** The test "rank-deficient candidates are
+treated as failed" in `tests/testthat/test-spider.R` builds this same
+dataset and checks that `{x1, x4}` gets an `NA` criterion, is never
+retained, and that the criteria stay aligned with the rows of `group`.
+It failed on the original code.
+
+**Corrected behavior.** `score_subset()` now returns `NA` when any
+coefficient is `NA`, and `spider()` warns how many fits failed:
+
+```{r bug-fixed}
+fit_b <- suppressWarnings(spider(yb, Xb, p_max = 2, q = 1, seed = 1))
+mods_b <- extract_models(fit_b)
+mods_b[mods_b$dimension == 2, c("predictors", "criterion", "selected")]
+fit_b$meta$warnings
+```
+
+## Limitations
+
+- Heuristic search: SPIDER is not guaranteed to find every near-optimal
+  model. Screening happens before the search, so if it is too strict,
+  real signals can be lost before the search even starts, as happened
+  to Block C in the Narrow setting of the simulation.
+- Results are sensitive to the choice of criterion, q, m, p_max, and
+  the seed when sampling is needed.
+- AIC is computed on the same data used for the search, so it does not
+  tell us anything about out-of-sample prediction.
+- The simulation used a single design, a single sample size, and a
+  single correlation level.
+- The package only supports Gaussian linear models.
+- Because different but similar models can fit almost equally well,
+  SPIDER does not identify which predictor actually causes the
+  response.
+
+## Division of labor
+
+- **Carson Schick:** setup, package installation, SPIDER algorithm, simulation study
+- **Nicholas Dermenjian:** invariants and tests, real-data vignette, SPIDER variant
+
+## Session information
+
+```{r session-info}
+sessionInfo()
+```
