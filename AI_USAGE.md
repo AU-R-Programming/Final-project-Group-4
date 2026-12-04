@@ -8,8 +8,12 @@ understand requirements and validate my work. It helped
 draft and validate the original SPIDER code, Check my 
 Simulation and give me ideas, Help with package setup,
 review wring/code and ensure that everything was completed.
-- Nickolas Derminjein:
 
+- Nicholas Dermenjian: ChatGPT (Open AI)- chat link:https://chatgpt.com/share/6b1311f4-27b0-83ea-9242-a9ed891509a3
+  ChatGPT was used to review my explanation of SPIDER, get feedback on R code,
+  and troubleshoot errors in the College analysis, CV-SPIDER scoring, and
+  package checks. See chat link for full details and error report.
+  
 ## AI-generated content and how we validated it
 
 R/spider.R: Drafted by Claude. We ran it, checked all of the spec's
@@ -20,6 +24,12 @@ vignettes/sections/simulation.Rmd (code): The study
 settings were chosen together before any results were seen, and a
 figure was replaced after review. Claude generated the code for the 
 20 samples and helped structure my ideas for the simulation.
+
+vignettes/spider.Rmd (College analysis and CV-SPIDER): ChatGPT helped
+draft code for the train/test split, the Rashomon analysis, and the
+five-fold CV scoring function. I ran the code in RStudio and checked
+the model counts, predictor sets, and test RMSE before writing the
+results from my own output.
 
 ## Examples where we tested, corrected, or rejected AI output
 1. An independent review caught bugs the first AI missed. The
@@ -43,11 +53,22 @@ better than using one. We wrote the interpretation from the actual
 results rather than the prediction, and we did not change any
 simulation settings after seeing the results.
 
+4. While testing CV-SPIDER, I found that all 17 one-predictor candidates
+   received NA scores and no models were retained. The fold-fitting
+   call used formula syntax with lm.fit(), which expects a predictor
+   matrix as x and a response vector as y. I corrected the call and
+   reran the comparison. CV-SPIDER then evaluated 31 models and retained 11.
+
+5. ChatGPT helped me interpret a package check note about
+   vignettes/.RData. I moved the saved workspace file out of
+   vignettes/ and reran devtools::check(vignettes = TRUE).
+   The vignette still built, and the check finished with no notes.
+
 ## How we validated AI output
 
 Every function was run on test data before it was committed. We have
 170 automated tests that check the spec's invariants, edge cases, and
 the bugs we found. devtools::check() passes with 0 errors and 0
-warnings, and the one remaining NOTE is explained in the report.
+warnings.
 Claims from AI reviews were confirmed by running the code, not
 accepted on trust
