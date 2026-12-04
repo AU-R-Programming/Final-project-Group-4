@@ -247,7 +247,10 @@ only within the training data, so model-selection resampling is kept
 separate from the final test set, which is used only once to evaluate
 the chosen model. Both searches use the same split, seed, `q = 0.25`,
 `p_max = 6`, and cap `m = 5`, so they evaluate the same number of
-models (31 each), giving an equal computational budget.
+models (31 each), giving an equal computational budget. The variant is tested in `tests/testthat/test-variant.R`, which checks
+that CV-SPIDER returns a valid object, that its scores match a
+hand-computed CV RMSE, that the baseline is unchanged, and that both
+criteria use the same budget.
 
 ```{r}
 set.seed(123)

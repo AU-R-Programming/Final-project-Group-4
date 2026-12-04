@@ -6,8 +6,8 @@ Claude was used to first give me a step by step guide
 on what to do to complete the project. It helped me 
 understand requirements and validate my work. It helped 
 draft and validate the original SPIDER code, Check my 
-Simulation and give me ideas, Help with package setup,
-review writing/code and ensure that everything was completed.
+Simulation and give me ideas, help make a test for the variant, 
+Help with package setup,review writing/code and ensure that everything was completed.
 
 - Nicholas Dermenjian: ChatGPT (Open AI)- chat link:https://chatgpt.com/share/6b1311f4-27b0-83ea-9242-a9ed891509a3
   ChatGPT was used to review my explanation of SPIDER, get feedback on R code,
